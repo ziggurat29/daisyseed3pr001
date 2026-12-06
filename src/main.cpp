@@ -66,6 +66,9 @@ int main()
 
     // TL;DR: set the TRP = 2 and TRCD = 3 and enjoy 2-3 x improvement in random
     // access speed.  It also pays for the prior refresh timing fix.
+
+    // stock provides about 9.9 and 13.2, PR provides about 20.6 and 43.9, so
+    // we pick a midpoint for our pass/fail threshold
     sdrt = verify_pr3_optimise_sdram_row_timing();
     if ( sdrt.read_MBps < 14.5f || sdrt.write_MBps < 24.0f ) goto blinky_sad;
 
