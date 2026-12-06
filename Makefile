@@ -34,11 +34,15 @@ APP_TYPE ?= BOOT_NONE
 include $(SYSTEM_FILES_DIR)/Makefile
 
 # libDaisy's static library (libs/libDaisy/build/libdaisy.a) is a link-time
-# prerequisite but is not tracked by the rules above. Build it once, and again
+# prerequisite but is not built by the rules above. Build it once, and again
 # after the submodule moves. build.sh does this automatically on first use.
 .PHONY: libdaisy
 libdaisy:
 	$(MAKE) -C $(LIBDAISY_DIR)
+
+# ...but it IS tracked: re-link whenever it is newer than the elf, so that
+# `./build.sh libdaisy && ./build.sh` is enough without a clean in between.
+$(BUILD_DIR)/$(TARGET).elf: $(LIBDAISY_DIR)/build/libdaisy.a
 
 .PHONY: dump
 dump: $(BUILD_DIR)/$(TARGET).elf
