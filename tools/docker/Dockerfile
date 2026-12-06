@@ -21,4 +21,19 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && ln -s /usr/bin/gdb-multiarch /usr/bin/arm-none-eabi-gdb
 
+# clang-format pinned to 10, to match libDaisy's upstream CI
+# (.github/workflows/style.yml: DoozyX/clang-format-lint-action, version 10).
+# Debian ships 19, whose output differs. Run it as `./build.sh format-check`.
+# git-clang-format is not usable here: git for Windows records libDaisy's
+# nested submodule gitdirs as absolute Q:/... paths, which git diff-index
+# trips over inside Linux. Whole-file linting is what upstream CI does anyway.
+# python-is-python3 because the wheel's git-clang-format wants `env python`.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3-venv python-is-python3 \
+ && rm -rf /var/lib/apt/lists/* \
+ && python3 -m venv /opt/clang-format-10 \
+ && /opt/clang-format-10/bin/pip install --no-cache-dir clang-format==10.0.1 \
+ && ln -s /opt/clang-format-10/bin/clang-format     /usr/local/bin/clang-format \
+ && ln -s /opt/clang-format-10/bin/git-clang-format /usr/local/bin/git-clang-format
+
 WORKDIR /w

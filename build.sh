@@ -8,6 +8,7 @@
 #   ./build.sh clean        # remove build/
 #   ./build.sh libdaisy     # force a rebuild of libDaisy's static library
 #   ./build.sh dump         # readelf/size the elf
+#   ./build.sh format-check # clang-format libDaisy src/ as upstream CI does
 set -euo pipefail
 
 cd "$(dirname "$0")"

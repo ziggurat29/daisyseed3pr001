@@ -44,3 +44,11 @@ libdaisy:
 dump: $(BUILD_DIR)/$(TARGET).elf
 	$(PREFIX)readelf -h -S $<
 	$(SZ) -A $<
+
+# Lint libDaisy's src/ exactly as its upstream CI does (style.yml: clang-format
+# 10, every .h/.cpp under src/, whole files). Silent = a PR will pass. Upstream
+# itself is clean under this, so any error is ours. Check only; never rewrites.
+.PHONY: format-check
+format-check:
+	cd $(LIBDAISY_DIR) && find src \( -name '*.cpp' -o -name '*.h' \) -print0 \
+	    | xargs -0 clang-format --dry-run --Werror
