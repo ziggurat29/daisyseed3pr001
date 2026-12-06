@@ -1,0 +1,100 @@
+/** tests to validate some PR's to libDaisy
+ *
+ *  
+ */
+#include "daisy_seed.h"
+
+#include "tpr0_voltage_scaling_in_boost.h"      // a bug in DaisySeed::Init(true)
+#include "tpr1_avoid_qspi_bus_stall.h"          // memory-mapped QSPI wedges system if you touch it wrong
+#include "tpr2_correct_sdram_refresh_rate.h"    // SDRAM refresh period too long for chip
+#include "tpr3_optimise_sdram_row_timing.h"     // SDRAM row timing is too conservative
+
+
+
+
+using namespace daisy;
+
+DaisySeed hardware;
+
+
+
+int main()
+{
+    uint32_t blinky_half_period_ms = 100;   // fast blinky means failure
+    SdramThroughput sdrt;
+
+    hardware.Init(true);    // specifically testing at 480 MHz for pr0; others
+                            // are MCU clock speed independent
+
+    //-----------------------------------------------------
+    // test a fix to Boost (for 480 MHz operation) whereby the lib attempts to
+    // enter VOS0, but doesn't because you need to enable the SYSCFG APB4 clock
+    // first to make the overdrive enable work.
+
+    // TL;DR: for 480 MHz you're meant to set VOS0, but we aren't doing that correctly
+    if ( ! verify_pr0_voltage_scaling_in_boost() ) goto blinky_sad;
+
+
+    //-----------------------------------------------------
+    // The SDRAM as configured by libDaisy has a refresh interval for all rows
+    // of 168 ms, but the chip's spec is 64 ms max.  Too slow if you respect
+    // the datasheet.  It's useful to note that the FMC is on a different PLL,
+    // so these timing tweaks work at either MCU clock speed.
+    // It's also useful to note that this increase in refresh frequency does
+    // have a performance impact of about 3.01%, but don't worry, you're going
+    // to get all that back and then some in the following PR.
+
+    // TL;DR: set the FMC COUNT to 761 and be within spec
+     if ( ! verify_pr2_correct_sdram_refresh_rate() ) goto blinky_sad;
+
+
+    //-----------------------------------------------------
+    // The SDRAM as configured by libDaisy has a row timing that is overly
+    // conservative and costs performance.
+    // As per spec, tRP and tRCD are both 18 ns on the fitted part, which is
+    // 2 cycles at the configured 10 ns SDCLK (200 MHz / 2).  libDaisy sets
+    // these to 16 and 10.  So you'd think 2,2 is best, but due to a quirk of
+    // the FMC, 2,2 is effectively 2,4, so performance is actually best at
+    // 2,3!
+    // This row timing fix has a dramatic effect (about 2x - 3x throughput) on
+    // random scatter memory access, but sequential access hides the benefit
+    // behind burst mode.  But the effect is still present there enough to get
+    // a 3.1% increase, which then pays for the prior cost of correcting refresh
+    // timing.
+    // This timing change has been tested at elevated temperature of 80 C with
+    // zero errors.
+
+    // TL;DR: set the TRP = 2 and TRCD = 3 and enjoy 2-3 x improvement in random
+    // access speed.  It also pays for the prior refresh timing fix.
+    sdrt = verify_pr3_optimise_sdram_row_timing();
+    if ( sdrt.read_MBps < 14.5f || sdrt.write_MBps < 24.0f ) goto blinky_sad;
+
+
+    //-----------------------------------------------------
+    // XXX running this last since until it's fixed, it locks the chip
+    // test a fix to QSPI memory-mapped mode for erratum ES0392 2.7.5 whereby
+    // if you access the last byte, not only does the last byte read wrong as
+    // 0x00, but if you do that twice you will stall the AXI bus.  From a
+    // practical standpoint stalling that bus means the system wedges and
+    // requires a reset.
+    // the documented fix is to declare the QSPI to be larger than it is, which
+    // doesn't really eliminate the problem per se but it moves it out of any
+    // address on the physical chip.
+
+    // TL;DR: config QSPI bigger than it is and you won't lock up the system
+    if ( ! verify_pr1_avoid_qspi_bus_stall() ) goto blinky_sad;
+
+
+    // ye olde blinky
+blinky_happy:
+    blinky_half_period_ms = 500;    // slow blinky means success
+blinky_sad:
+    while(true)
+    {
+        hardware.SetLed(true);
+        hardware.DelayMs(blinky_half_period_ms);
+        hardware.SetLed(false);
+        hardware.DelayMs(blinky_half_period_ms);
+    }
+}
+
