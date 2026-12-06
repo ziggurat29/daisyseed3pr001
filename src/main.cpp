@@ -20,8 +20,7 @@ DaisySeed hardware;
 
 int main()
 {
-    uint32_t blinky_half_period_ms = 100;   // fast blinky means failure
-    SdramThroughput sdrt;
+    bool bOk = true;
 
     hardware.Init(true);    // specifically testing at 480 MHz for pr0; others
                             // are MCU clock speed independent
@@ -32,7 +31,7 @@ int main()
     // first to make the overdrive enable work.
 
     // TL;DR: for 480 MHz you're meant to set VOS0, but we aren't doing that correctly
-    if ( ! verify_pr0_voltage_scaling_in_boost() ) goto blinky_sad;
+    bOk &= verify_pr0_voltage_scaling_in_boost();
 
 
     //-----------------------------------------------------
@@ -45,7 +44,7 @@ int main()
     // to get all that back and then some in the following PR.
 
     // TL;DR: set the FMC COUNT to 761 and be within spec
-     if ( ! verify_pr2_correct_sdram_refresh_rate() ) goto blinky_sad;
+    bOk &= verify_pr2_correct_sdram_refresh_rate();
 
 
     //-----------------------------------------------------
@@ -69,8 +68,8 @@ int main()
 
     // stock provides about 9.9 and 13.2, PR provides about 20.6 and 43.9, so
     // we pick a midpoint for our pass/fail threshold
-    sdrt = verify_pr3_optimise_sdram_row_timing();
-    if ( sdrt.read_MBps < 14.5f || sdrt.write_MBps < 24.0f ) goto blinky_sad;
+    SdramThroughput sdrt = verify_pr3_optimise_sdram_row_timing();
+    bOk &= ( sdrt.read_MBps >= 14.5f && sdrt.write_MBps >= 24.0f );
 
 
     //-----------------------------------------------------
@@ -85,13 +84,11 @@ int main()
     // address on the physical chip.
 
     // TL;DR: config QSPI bigger than it is and you won't lock up the system
-    if ( ! verify_pr1_avoid_qspi_bus_stall() ) goto blinky_sad;
+    bOk &= verify_pr1_avoid_qspi_bus_stall();
 
 
     // ye olde blinky
-blinky_happy:
-    blinky_half_period_ms = 500;    // slow blinky means success
-blinky_sad:
+    uint32_t blinky_half_period_ms = bOk ? 500 : 100;
     while(true)
     {
         hardware.SetLed(true);
