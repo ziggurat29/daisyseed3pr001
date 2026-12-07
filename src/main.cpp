@@ -8,6 +8,7 @@
 #include "tpr1_avoid_qspi_bus_stall.h"          // memory-mapped QSPI wedges system if you touch it wrong
 #include "tpr2_correct_sdram_refresh_rate.h"    // SDRAM refresh period too long for chip
 #include "tpr3_optimise_sdram_row_timing.h"     // SDRAM row timing is too conservative
+#include "tpr4_guard_qspi_stall_line.h"         // MPU fences off the QSPI stall byte
 
 
 
@@ -70,6 +71,21 @@ int main()
     // we pick a midpoint for our pass/fail threshold
     SdramThroughput sdrt = verify_pr3_optimise_sdram_row_timing();
     bOk &= ( sdrt.read_MBps >= 14.5f && sdrt.write_MBps >= 24.0f );
+
+
+    //-----------------------------------------------------
+    // Same erratum as pr1, other half of the fix.  Whatever FSIZE says, the
+    // last byte of the declared region is the stall byte, and the core can
+    // reach it speculatively without any code asking.  So fence off its
+    // 32-byte line with an MPU no-access region, at the address FSIZE implies
+    // (0x907FFFE0 stock / Daisy bootloader, 0x90FFFFE0 with pr1).  Never
+    // touches the stall byte unless the guard is verified present first.
+    // Note: with this but without pr1, pr1's test below reads the stall byte
+    // and now takes a MemManage (HardFault) rather than wedging.  Either way
+    // it stops; that is pr1's failure to report, not this one's.
+
+    // TL;DR: MPU region 15, no access, over the last line FSIZE declares
+    bOk &= verify_pr4_guard_qspi_stall_line();
 
 
     //-----------------------------------------------------
