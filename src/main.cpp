@@ -9,6 +9,7 @@
 #include "tpr2_correct_sdram_refresh_rate.h"    // SDRAM refresh period too long for chip
 #include "tpr3_optimise_sdram_row_timing.h"     // SDRAM row timing is too conservative
 #include "tpr4_guard_qspi_stall_line.h"         // MPU fences off the QSPI stall byte
+#include "tpr5_sai_stop_order.h"                // SAI stop leaves the slave on at 192 kHz
 
 
 
@@ -86,6 +87,21 @@ int main()
 
     // TL;DR: MPU region 15, no access, over the last line FSIZE declares
     bOk &= verify_pr4_guard_qspi_stall_line();
+
+
+    //-----------------------------------------------------
+    // StopAudio() stops SAI1 block A (the master) before block B (its
+    // synchronous slave).  A block finishes its frame before it disables, so
+    // B, stopped second, waits for a frame end from a master that has already
+    // stopped.  Whether it gets one depends on the master's MCKDIV: at 0 or 1
+    // (192 kHz on the stock PLL3; 96 kHz too with #733's exact clock) B is
+    // left enabled every time, and the next SetAudioSampleRate() hangs in
+    // Error_Handler.  Stopping the slave first fixes it.  Never attempts the
+    // rate change unless both blocks are verified off first, so an unfixed
+    // build fails here rather than hanging.
+
+    // TL;DR: stop the slave SAI block before the master
+    bOk &= verify_pr5_sai_stop_order(hardware);
 
 
     //-----------------------------------------------------

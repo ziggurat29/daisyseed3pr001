@@ -14,7 +14,7 @@ TARGET = daisyseed3pr001
 LIBDAISY_DIR     = libs/libDaisy
 SYSTEM_FILES_DIR = $(LIBDAISY_DIR)/core
 
-CPP_SOURCES = src/main.cpp src/tpr0_voltage_scaling_in_boost.cpp src/tpr1_avoid_qspi_bus_stall.cpp src/tpr2_correct_sdram_refresh_rate.cpp src/tpr3_optimise_sdram_row_timing.cpp src/tpr4_guard_qspi_stall_line.cpp
+CPP_SOURCES = src/main.cpp src/tpr0_voltage_scaling_in_boost.cpp src/tpr1_avoid_qspi_bus_stall.cpp src/tpr2_correct_sdram_refresh_rate.cpp src/tpr3_optimise_sdram_row_timing.cpp src/tpr4_guard_qspi_stall_line.cpp src/tpr5_sai_stop_order.cpp
 
 C_INCLUDES += -Isrc
 
