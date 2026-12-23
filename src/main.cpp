@@ -12,6 +12,31 @@
 #include "tpr5_sai_stop_order.h"                // SAI stop leaves the slave on at 192 kHz
 
 
+//-----------------------------------------------------
+// Which tests to run.  Each PR's test only passes with that PR's fix in
+// libs/libDaisy, so when libs/libDaisy is pinned to a single fix branch, set
+// the others to 0.  With all fixes merged (e.g. an integration branch), set
+// them all to 1.  Skipped tests do not count toward the LED result, and are
+// recorded in g_tprSkipped (bit N = prN skipped) for a debugger to see.
+#define TPR_RUN_PR0  0
+#define TPR_RUN_PR1  0
+#define TPR_RUN_PR2  0
+#define TPR_RUN_PR3  0
+#define TPR_RUN_PR4  0
+#define TPR_RUN_PR5  1
+
+// pr1 only: 1 = do the stall-byte reads even when FSIZE shows the fix is
+// absent, to show the erratum's hang.  Unfixed, the system then wedges and
+// needs a reset.  Leave 0 for a pass/fail run.
+#define TPR1_DEMONSTRATE_WEDGE  0
+
+static constexpr uint32_t kTprSkipped = (TPR_RUN_PR0 ? 0u : 1u << 0)
+                                      | (TPR_RUN_PR1 ? 0u : 1u << 1)
+                                      | (TPR_RUN_PR2 ? 0u : 1u << 2)
+                                      | (TPR_RUN_PR3 ? 0u : 1u << 3)
+                                      | (TPR_RUN_PR4 ? 0u : 1u << 4)
+                                      | (TPR_RUN_PR5 ? 0u : 1u << 5);
+volatile uint32_t g_tprSkipped;
 
 
 using namespace daisy;
@@ -26,7 +51,9 @@ int main()
 
     hardware.Init(true);    // specifically testing at 480 MHz for pr0; others
                             // are MCU clock speed independent
+    g_tprSkipped = kTprSkipped;
 
+#if TPR_RUN_PR0
     //-----------------------------------------------------
     // test a fix to Boost (for 480 MHz operation) whereby the lib attempts to
     // enter VOS0, but doesn't because you need to enable the SYSCFG APB4 clock
@@ -34,8 +61,10 @@ int main()
 
     // TL;DR: for 480 MHz you're meant to set VOS0, but we aren't doing that correctly
     bOk &= verify_pr0_voltage_scaling_in_boost();
+#endif
 
 
+#if TPR_RUN_PR2
     //-----------------------------------------------------
     // The SDRAM as configured by libDaisy has a refresh interval for all rows
     // of 168 ms, but the chip's spec is 64 ms max.  Too slow if you respect
@@ -47,8 +76,10 @@ int main()
 
     // TL;DR: set the FMC COUNT to 761 and be within spec
     bOk &= verify_pr2_correct_sdram_refresh_rate();
+#endif
 
 
+#if TPR_RUN_PR3
     //-----------------------------------------------------
     // The SDRAM as configured by libDaisy has a row timing that is overly
     // conservative and costs performance.
@@ -72,8 +103,10 @@ int main()
     // we pick a midpoint for our pass/fail threshold
     SdramThroughput sdrt = verify_pr3_optimise_sdram_row_timing();
     bOk &= ( sdrt.read_MBps >= 14.5f && sdrt.write_MBps >= 24.0f );
+#endif
 
 
+#if TPR_RUN_PR4
     //-----------------------------------------------------
     // Same erratum as pr1, other half of the fix.  Whatever FSIZE says, the
     // last byte of the declared region is the stall byte, and the core can
@@ -81,14 +114,16 @@ int main()
     // 32-byte line with an MPU no-access region, at the address FSIZE implies
     // (0x907FFFE0 stock / Daisy bootloader, 0x90FFFFE0 with pr1).  Never
     // touches the stall byte unless the guard is verified present first.
-    // Note: with this but without pr1, pr1's test below reads the stall byte
-    // and now takes a MemManage (HardFault) rather than wedging.  Either way
-    // it stops; that is pr1's failure to report, not this one's.
+    // Note: with this but without pr1, pr1's test below with
+    // TPR1_DEMONSTRATE_WEDGE set reads the stall byte and takes a MemManage
+    // (HardFault) rather than wedging.
 
     // TL;DR: MPU region 15, no access, over the last line FSIZE declares
     bOk &= verify_pr4_guard_qspi_stall_line();
+#endif
 
 
+#if TPR_RUN_PR5
     //-----------------------------------------------------
     // StopAudio() stops SAI1 block A (the master) before block B (its
     // synchronous slave).  A block finishes its frame before it disables, so
@@ -102,10 +137,13 @@ int main()
 
     // TL;DR: stop the slave SAI block before the master
     bOk &= verify_pr5_sai_stop_order(hardware);
+#endif
 
 
+#if TPR_RUN_PR1
     //-----------------------------------------------------
-    // XXX running this last since until it's fixed, it locks the chip
+    // Running this last: with TPR1_DEMONSTRATE_WEDGE set and the fix absent,
+    // it locks the chip.  Otherwise it checks FSIZE first and fails cleanly.
     // test a fix to QSPI memory-mapped mode for erratum ES0392 2.7.5 whereby
     // if you access the last byte, not only does the last byte read wrong as
     // 0x00, but if you do that twice you will stall the AXI bus.  From a
@@ -116,7 +154,8 @@ int main()
     // address on the physical chip.
 
     // TL;DR: config QSPI bigger than it is and you won't lock up the system
-    bOk &= verify_pr1_avoid_qspi_bus_stall();
+    bOk &= verify_pr1_avoid_qspi_bus_stall(TPR1_DEMONSTRATE_WEDGE != 0);
+#endif
 
 
     // ye olde blinky
