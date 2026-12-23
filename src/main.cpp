@@ -10,6 +10,7 @@
 #include "tpr3_optimise_sdram_row_timing.h"     // SDRAM row timing is too conservative
 #include "tpr4_guard_qspi_stall_line.h"         // MPU fences off the QSPI stall byte
 #include "tpr5_sai_stop_order.h"                // SAI stop leaves the slave on at 192 kHz
+#include "tpr6_sai_min_clocks_off.h"            // back-to-back audio restart distorts
 
 
 //-----------------------------------------------------
@@ -23,19 +24,26 @@
 #define TPR_RUN_PR2  0
 #define TPR_RUN_PR3  0
 #define TPR_RUN_PR4  0
-#define TPR_RUN_PR5  1
+#define TPR_RUN_PR5  0
+#define TPR_RUN_PR6  1
 
 // pr1 only: 1 = do the stall-byte reads even when FSIZE shows the fix is
 // absent, to show the erratum's hang.  Unfixed, the system then wedges and
 // needs a reset.  Leave 0 for a pass/fail run.
 #define TPR1_DEMONSTRATE_WEDGE  0
 
+// pr6 only: 1 = also check for the distortion itself on an audio loopback
+// (OUT1/OUT2 wired to IN1/IN2), about 90 s.  0 = the timing check alone, no
+// wiring needed.
+#define TPR6_LOOPBACK  0
+
 static constexpr uint32_t kTprSkipped = (TPR_RUN_PR0 ? 0u : 1u << 0)
                                       | (TPR_RUN_PR1 ? 0u : 1u << 1)
                                       | (TPR_RUN_PR2 ? 0u : 1u << 2)
                                       | (TPR_RUN_PR3 ? 0u : 1u << 3)
                                       | (TPR_RUN_PR4 ? 0u : 1u << 4)
-                                      | (TPR_RUN_PR5 ? 0u : 1u << 5);
+                                      | (TPR_RUN_PR5 ? 0u : 1u << 5)
+                                      | (TPR_RUN_PR6 ? 0u : 1u << 6);
 volatile uint32_t g_tprSkipped;
 
 
@@ -137,6 +145,22 @@ int main()
 
     // TL;DR: stop the slave SAI block before the master
     bOk &= verify_pr5_sai_stop_order(hardware);
+#endif
+
+
+#if TPR_RUN_PR6
+    //-----------------------------------------------------
+    // The Seed3's codec (TAC5242) has no MCLK and clocks itself from
+    // BCLK/FSYNC.  Nothing keeps the clocks off for any time between
+    // StopAudio() and StartAudio().  A restart at the same sample rate with
+    // the clocks off about 0.2-0.4 ms (an application doing a little work in
+    // between) often comes back distorted, until the next restart.  The fix
+    // has SaiHandle keep the clocks off at least 2 ms between a stop and the
+    // next start; it costs nothing when the restart comes later than that.
+    // Checks the timing always; with TPR6_LOOPBACK set, also the distortion.
+
+    // TL;DR: keep the SAI clocks off at least 2 ms between stop and start
+    bOk &= verify_pr6_sai_min_clocks_off(hardware, TPR6_LOOPBACK != 0);
 #endif
 
 
